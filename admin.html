@@ -26,7 +26,9 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function toast(t){var d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},3000)}
 function open_(h){$("panel").innerHTML=h;$("sheet").classList.remove("hide")}
 function close_(){$("sheet").classList.add("hide")}
-function wa(n){n=String(n).replace(/\D/g,"");return n.length==10?"91"+n:n}
+function wa(n){n=String(n).replace(/\D/g,"");if(n.length==11&&n[0]=="0")n=n.slice(1);if(n.length==10)n="91"+n;return /^91[6-9]\d{9}$/.test(n)?n:""}
+function okUpi(u){return !u||/^[a-z0-9._-]{2,}@[a-z][a-z0-9]+$/i.test(u)}
+function okMail(e){return /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(e)}
 function link(s){return location.origin+"/?s="+s.slug}
 async function start(){
   var s=await sb.auth.getSession();if(!s.data.session)return;
@@ -43,6 +45,12 @@ $("fN").oninput=function(){if(!$("fS").dataset.t)$("fS").value=$("fN").value.toL
 $("fS").oninput=function(){$("fS").dataset.t=1};
 async function api(b){var s=await sb.auth.getSession(),r=await fetch("/api/shop",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.data.session.access_token},body:JSON.stringify(b)});var j={};try{j=await r.json()}catch(e){}return{ok:r.ok,j:j}}
 $("add").onclick=async function(){
+  if(!$("fN").value.trim()){toast("Enter shop name");return}
+  if(!/^[a-z0-9-]{3,40}$/.test($("fS").value)){toast("Link name: 3-40 letters, numbers or dashes");return}
+  if(!okMail($("fE").value.trim())){toast("Enter a valid email address");return}
+  if($("fP").value.length<8){toast("Password needs 8+ characters");return}
+  if(!wa($("fW").value)){toast("Enter a valid 10-digit mobile number");return}
+  if(!okUpi($("fU").value.trim())){toast("UPI ID looks wrong (example: name@ybl)");return}
   $("add").disabled=true;
   var r=await api({action:"create",name:$("fN").value,slug:$("fS").value,email:$("fE").value,password:$("fP").value,wa:$("fW").value,upi:$("fU").value});
   $("add").disabled=false;
@@ -62,7 +70,7 @@ async function menu(){var r=await sb.from("menu_items").select("*").eq("shop_id"
 $("panel").onclick=async function(e){var d=e.target.dataset,r,row;
   if(d.x)close_();
   if(d.cpy){try{await navigator.clipboard.writeText(d.cpy);toast("Copied")}catch(x){toast("Long-press the link to copy")}}
-  if(d.sv){r=await sb.from("shops").update({name:$("xN").value.trim(),wa_number:wa($("xW").value),upi_id:$("xU").value.trim()||null}).eq("id",d.sv);toast(r.error?"Failed":"Saved");close_();load()}
+  if(d.sv){if(!wa($("xW").value)){toast("Enter a valid 10-digit mobile number");return}if(!okUpi($("xU").value.trim())){toast("UPI ID looks wrong (example: name@ybl)");return}r=await sb.from("shops").update({name:$("xN").value.trim(),wa_number:wa($("xW").value),upi_id:$("xU").value.trim()||null}).eq("id",d.sv);toast(r.error?"Failed":"Saved");close_();load()}
   if(d.sp){r=await api({action:"password",shop_id:d.sp,password:$("xP").value});toast(r.ok?"Password changed":(r.j.error||"Failed"));if(r.ok)close_()}
   if(d.ms){row=e.target.closest(".ent");r=await sb.from("menu_items").update({emoji:row.querySelector(".mE").value,name:row.querySelector(".mN").value.trim(),price:parseFloat(row.querySelector(".mP").value),active:row.querySelector(".mA").checked}).eq("id",d.ms);toast(r.error?"Failed":"Saved")}
   if(d.md){await sb.from("menu_items").delete().eq("id",d.md);menu()}
