@@ -10,12 +10,12 @@
 <div class="wrap">
  <div class="box" id="login"><h2 style="margin:0">Admin login</h2><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><div class="row" style="margin-top:10px"><button class="btn" id="go">Login</button></div></div>
  <div id="app" class="hide">
-  <details class="box" open><summary class="hd" style="font-size:19px;font-weight:800">➕ Add new shopkeeper</summary>
+  <h2 id="shH" style="margin-top:6px">Shops</h2><div id="list"></div>
+  <details class="box" id="addBox" style="margin-top:14px"><summary class="hd" style="font-size:19px;font-weight:800">➕ Add new shopkeeper</summary>
    <input id="fN" placeholder="Shop name (e.g. Sharma Chai)"><input id="fS" placeholder="Link name (e.g. sharma-chai)">
    <input id="fE" type="email" placeholder="Shopkeeper login email"><input id="fP" type="text" placeholder="Shopkeeper password (8+ characters)">
    <input id="fW" inputmode="tel" placeholder="WhatsApp number (10 digits)"><input id="fU" placeholder="UPI ID (e.g. name@ybl)">
    <div class="row" style="margin-top:10px"><button class="btn" id="add">Create shop &amp; login</button></div></details>
-  <h2>Shops</h2><div id="list"></div>
   <div class="c"><button class="link" id="out">Logout</button></div>
  </div>
 </div>
@@ -34,7 +34,7 @@ async function start(){
   if(!a.data){toast("This login is not an admin");return}
   $("login").classList.add("hide");$("app").classList.remove("hide");load();
 }
-async function load(){var r=await sb.from("shops").select("*").order("name");shops=r.data||[];
+async function load(){var r=await sb.from("shops").select("*").order("name");shops=r.data||[];$("shH").textContent="Shops ("+shops.length+")";
   $("list").innerHTML=shops.map(function(s){return '<div class="cu"><div style="padding:10px 0"><b>'+esc(s.name)+'</b><div class="sub">'+esc(s.owner_email)+' · /?s='+esc(s.slug)+'</div><div class="sub">WhatsApp '+esc(s.wa_number)+' · UPI '+esc(s.upi_id||"-")+'</div>'+
   '<div class="row" style="margin-top:8px"><button class="btn sm" data-po="'+s.id+'">QR / Poster</button><button class="btn sm alt" data-mn="'+s.id+'">Menu</button><button class="btn sm alt" data-ed="'+s.id+'">Edit</button><button class="btn sm alt" data-pw="'+s.id+'">Password</button></div></div></div>'}).join("")||'<div class="sub c" style="padding:20px">No shops yet.</div>'}
 $("go").onclick=async function(){var r=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});if(r.error)toast("Wrong email or password");else start()};
@@ -47,7 +47,7 @@ $("add").onclick=async function(){
   var r=await api({action:"create",name:$("fN").value,slug:$("fS").value,email:$("fE").value,password:$("fP").value,wa:$("fW").value,upi:$("fU").value});
   $("add").disabled=false;
   if(!r.ok){toast(r.j.error||"Could not create shop");return}
-  toast("Shop created. Now add the menu.");["fN","fS","fE","fP","fW","fU"].forEach(function(i){$(i).value=""});delete $("fS").dataset.t;await load();
+  toast("Shop created. Now add the menu.");["fN","fS","fE","fP","fW","fU"].forEach(function(i){$(i).value=""});delete $("fS").dataset.t;await load();$("addBox").open=false;window.scrollTo(0,0);
 };
 function find(id){return shops.filter(function(s){return s.id==id})[0]}
 $("list").onclick=function(e){var d=e.target.dataset,s;
