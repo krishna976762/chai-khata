@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Khata Book</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Poppins:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script></head>
+<body style="padding-bottom:30px">
+<div class="hero"><h1>📒 Khata Book</h1><p id="hp">Shopkeeper login</p></div>
+<div class="wrap">
+ <div class="box" id="login"><h2 style="margin:0">Login</h2><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password"><div class="row" style="margin-top:10px"><button class="btn" id="go">Login</button></div></div>
+ <div id="app" class="hide">
+  <div class="box"><h2 style="margin:0">Month</h2><input id="mon" type="month">
+   <div class="sumg"><div><span>Opening balance</span><b id="sOp">₹0</b></div><div><span>This month udhaar</span><b id="sBill">₹0</b></div><div><span>Received</span><b id="sPaid">₹0</b></div><div><span>Total to collect</span><b id="sDue" class="owe">₹0</b></div></div></div>
+  <div class="seg"><button class="on" id="t_o">🔔 Orders <span id="nb"></span></button><button id="t_p">👤 People</button><button id="t_f">🏢 Offices</button></div>
+  <div id="extra"></div><div id="list"></div>
+  <div class="c"><button class="link" id="out">Logout</button></div>
+ </div>
+</div>
+<div class="sheet hide" id="sheet"><div class="panel" id="panel"></div></div>
+<script>
+var $=function(i){return document.getElementById(i)},sb=supabase.createClient(CFG.url,CFG.key),shop,rows=[],view="o",G={};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function toast(t){var d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},2800)}
+function rs(n){return "₹"+(Math.round(n*100)/100)}
+function open_(h){$("panel").innerHTML=h;$("sheet").classList.remove("hide")}
+function copy(t){try{navigator.clipboard.writeText(t).then(function(){toast("Copied")},function(){toast("Long-press to copy")})}catch(e){toast("Long-press to copy")}}
+$("sheet").onclick=function(e){if(e.target.id=="sheet"||e.target.dataset.x)$("sheet").classList.add("hide");if(e.target.dataset.cp)copy(window._cp)};
+var d0=new Date();$("mon").value=d0.getFullYear()+"-"+("0"+(d0.getMonth()+1)).slice(-2);$("mon").onchange=draw;
+function rng(){var v=$("mon").value.split("-"),y=+v[0],m=+v[1];return[new Date(y,m-1,1).getTime(),new Date(y,m,1).getTime(),new Date(y,m-1,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"})]}
+function ms(r){return new Date(r.created_at).getTime()}
+function st(es){var r=rng(),o=0,b=0,p=0;es.forEach(function(x){var t=ms(x),a=+x.amount;if(t<r[0])o+=a;else if(t<r[1]){if(a>0)b+=a;else p-=a}});return{op:o,bill:b,paid:p,due:o+b-p}}
+function money(a){return '<b class="'+(a>0?"owe":"clear")+'">'+(a>0?"+":"−")+rs(Math.abs(a))+'</b>'}
+function dt(x){return new Date(x.created_at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
+
+async function start(){
+  var s=await sb.auth.getSession();if(!s.data.session){$("login").classList.remove("hide");$("app").classList.add("hide");return}
+  var r=await sb.from("shops").select("*").eq("owner_id",s.data.session.user.id).maybeSingle();
+  if(!r.data){toast("No shop is linked to this login");return}
+  shop=r.data;$("hp").textContent=shop.name;$("login").classList.add("hide");$("app").classList.remove("hide");
+  await load();sb.channel("e-"+shop.id).on("postgres_changes",{event:"*",schema:"public",table:"entries",filter:"shop_id=eq."+shop.id},function(p){if(p.eventType=="INSERT"&&p.new.status=="pending")toast("🔔 New order from "+p.new.customer);load()}).subscribe();
+}
+async function load(){var r=await sb.from("entries").select("*").eq("shop_id",shop.id).order("created_at");rows=r.data||[];draw()}
+$("go").onclick=async function(){var r=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});if(r.error)toast("Wrong email or password");else start()};
+$("out").onclick=async function(){await sb.auth.signOut();location.reload()};
+
+function groups(){var g={};rows.filter(function(r){return r.status=="approved"}).forEach(function(r){var k=r.customer.trim().toLowerCase(),c=g[k]||(g[k]={key:k,name:r.customer.trim(),office:"",e:[]});if(r.office)c.office=r.office;c.e.push(r)});return Object.keys(g).map(function(k){var c=g[k];c.s=st(c.e);return c})}
+function draw(){
+  if(!shop)return;var gs=groups();G={};gs.forEach(function(c){G[c.key]=c});
+  var all=[];gs.forEach(function(c){all=all.concat(c.e)});var T=st(all),pend=rows.filter(function(r){return r.status=="pending"});
+  $("sOp").textContent=rs(T.op);$("sBill").textContent=rs(T.bill);$("sPaid").textContent=rs(T.paid);$("sDue").textContent=rs(T.due);$("nb").textContent=pend.length?"("+pend.length+")":"";
+  ["o","p","f"].forEach(function(v){$("t_"+v).classList.toggle("on",view==v)});
+  var h="",ex="";
+  if(view=="o"){
+    h=pend.length?pend.slice().reverse().map(function(r){return '<div class="ord"><b>'+esc(r.customer)+'</b> <span class="sub">'+(r.office?"· 🏢 "+esc(r.office):"· 🏪 shop")+" · "+dt(r)+'</span><div>'+esc(r.note)+'</div><div class="bal">'+rs(r.amount)+'</div><div class="row" style="margin-top:8px"><button class="btn sm" data-ap="'+r.id+'">✓ Add to khata</button><button class="btn sm alt" data-rj="'+r.id+'">✕ Reject</button></div></div>'}).join(""):'<div class="sub c" style="padding:24px">No new orders. They appear here live.</div>';
+  }else if(view=="p"){
+    ex='<details class="cu"><summary>➕ Add entry manually</summary><input id="eN" placeholder="Customer name"><input id="eO" placeholder="Office (blank = shop)"><input id="eA" inputmode="decimal" placeholder="Amount ₹"><input id="eNote" placeholder="Note"><div class="row" style="margin:10px 0"><button class="btn" id="eU">+ Udhaar</button><button class="btn alt" id="eR">Received</button></div></details>';
+    h=gs.sort(function(a,b){return b.s.due-a.s.due}).map(function(c){var r=rng();return '<details class="cu"><summary>'+esc(c.name)+(c.office?' <span class="sub">· '+esc(c.office)+'</span>':"")+' <span class="bal '+(c.s.due>0?"owe":"clear")+'" style="float:right">'+rs(c.s.due)+'</span></summary><div class="ent"><span>Opening</span><b>'+rs(c.s.op)+'</b></div>'+(c.e.filter(function(x){return ms(x)>=r[0]&&ms(x)<r[1]}).reverse().map(function(x){return '<div class="ent"><span>'+dt(x)+" · "+esc(x.note||(x.amount>0?"Udhaar":"Received"))+'</span>'+money(+x.amount)+'</div>'}).join("")||'<div class="sub">No entries this month</div>')+'<div class="row" style="margin:10px 0"><button class="btn sm" data-pay="'+esc(c.key)+'">Received ₹</button><button class="btn sm alt" data-st="'+esc(c.key)+'">Statement</button></div></details>'}).join("")||'<div class="sub c" style="padding:24px">No approved khata yet.</div>';
+  }else{
+    ex='<div class="box"><div class="row"><input id="newOff" placeholder="Add office name" style="flex:1;margin:0"><button class="btn sm" id="addOff">Add</button></div></div>';
+    var O={};gs.forEach(function(c){var o=c.office||"Shop (walk-in)";(O[o]=O[o]||[]).push(c)});
+    h=Object.keys(O).map(function(o){var all2=[];O[o].forEach(function(c){all2=all2.concat(c.e)});return{o:o,m:O[o],s:st(all2)}}).sort(function(a,b){return b.s.due-a.s.due}).map(function(x){return '<details class="cu"><summary>🏢 '+esc(x.o)+' <span class="bal '+(x.s.due>0?"owe":"clear")+'" style="float:right">'+rs(x.s.due)+'</span></summary>'+x.m.map(function(c){return '<div class="ent"><span>'+esc(c.name)+'</span><b>'+rs(c.s.due)+'</b></div>'}).join("")+'<div class="row" style="margin:10px 0"><button class="btn sm" data-ost="'+esc(x.o)+'">Office statement</button></div></details>'}).join("");
+  }
+  $("extra").innerHTML=ex;$("list").innerHTML=h;
+  if($("eU")){$("eU").onclick=function(){manual(1)};$("eR").onclick=function(){manual(-1)}}
+  if($("addOff"))$("addOff").onclick=async function(){var n=$("newOff").value.trim();if(!n)return;var r=await sb.from("offices").insert({shop_id:shop.id,name:n});toast(r.error?"Could not add":"Office added");$("newOff").value=""};
+}
+async function add(n,off,a,note,src){var r=await sb.from("entries").insert({shop_id:shop.id,customer:n,office:off||null,amount:a,note:note||null,source:src||"owner",status:"approved"});if(r.error){toast("Could not save");console.error(r.error)}else toast("Saved");load()}
+function manual(s){var n=$("eN").value.trim(),a=parseFloat($("eA").value);if(!n||!(a>0)){toast("Enter name and amount");return}add(n,$("eO").value.trim(),s*a,$("eNote").value.trim()||(s<0?"Payment received":""))}
+function tail(d){return "\n*Total due: "+rs(d)+"*"+(shop.upi_id?"\nPay by UPI: "+shop.upi_id:"")+"\nThank you! - "+shop.name}
+function stmt(t,ph){window._cp=t;open_('<h2>Month-end statement</h2><div class="msg">'+esc(t)+'</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/'+(ph||"")+'?text='+encodeURIComponent(t)+'">Open WhatsApp</a><button class="btn alt" data-cp="1">Copy</button></div>')}
+$("list").onclick=async function(e){var d=e.target.dataset,c;
+  if(d.ap||d.rj){var r=await sb.from("entries").update({status:d.ap?"approved":"rejected"}).eq("id",d.ap||d.rj);toast(r.error?"Failed":(d.ap?"Added to khata":"Rejected"));load()}
+  if(d.pay){c=G[d.pay];var v=prompt2(c)}
+  if(d.st){c=G[d.st];var s=c.s;stmt("Namaste "+c.name+", khata statement for "+rng()[2]+":\nPrevious balance: "+rs(s.op)+"\nThis month: "+rs(s.bill)+"\nPaid: "+rs(s.paid)+tail(s.due),"")}
+  if(d.ost){var m=Object.keys(G).map(function(k){return G[k]}).filter(function(c){return(c.office||"Shop (walk-in)")==d.ost}),all=[];m.forEach(function(c){all=all.concat(c.e)});var S=st(all);
+    stmt("Khata statement for "+d.ost+", "+rng()[2]+":\n"+m.map(function(c){return c.name+": "+rs(c.s.due)}).join("\n")+"\nPrevious balance: "+rs(S.op)+"\nThis month: "+rs(S.bill)+"\nPaid: "+rs(S.paid)+tail(S.due),"")}
+};
+function prompt2(c){open_('<h2>Payment from '+esc(c.name)+'</h2><div class="sub">Due now: '+rs(c.s.due)+'</div><input id="pa" inputmode="decimal" placeholder="Amount received ₹"><div class="row" style="margin-top:10px"><button class="btn" id="pgo">Save payment</button><button class="btn alt" data-x="1">Cancel</button></div>');
+  $("pgo").onclick=function(){var a=parseFloat($("pa").value);if(!(a>0)){toast("Enter amount");return}$("sheet").classList.add("hide");add(c.name,c.office,-a,"Payment received")}}
+["o","p","f"].forEach(function(v){$("t_"+v).onclick=function(){view=v;draw()}});
+start();
+</script></body></html>

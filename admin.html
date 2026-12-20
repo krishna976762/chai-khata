@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Admin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Poppins:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script></head>
+<body style="padding-bottom:30px">
+<div class="hero"><h1>🛠 Admin</h1><p>Add shopkeepers · menus · QR codes</p></div>
+<div class="wrap">
+ <div class="box" id="login"><h2 style="margin:0">Admin login</h2><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><div class="row" style="margin-top:10px"><button class="btn" id="go">Login</button></div></div>
+ <div id="app" class="hide">
+  <details class="box" open><summary class="hd" style="font-size:19px;font-weight:800">➕ Add new shopkeeper</summary>
+   <input id="fN" placeholder="Shop name (e.g. Sharma Chai)"><input id="fS" placeholder="Link name (e.g. sharma-chai)">
+   <input id="fE" type="email" placeholder="Shopkeeper login email"><input id="fP" type="text" placeholder="Shopkeeper password (8+ characters)">
+   <input id="fW" inputmode="tel" placeholder="WhatsApp number (10 digits)"><input id="fU" placeholder="UPI ID (e.g. name@ybl)">
+   <div class="row" style="margin-top:10px"><button class="btn" id="add">Create shop &amp; login</button></div></details>
+  <h2>Shops</h2><div id="list"></div>
+  <div class="c"><button class="link" id="out">Logout</button></div>
+ </div>
+</div>
+<div class="sheet hide" id="sheet"><div class="panel" id="panel"></div></div>
+<script>
+var $=function(i){return document.getElementById(i)},sb=supabase.createClient(CFG.url,CFG.key),shops=[],cur=null;
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function toast(t){var d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},3000)}
+function open_(h){$("panel").innerHTML=h;$("sheet").classList.remove("hide")}
+function close_(){$("sheet").classList.add("hide")}
+function wa(n){n=String(n).replace(/\D/g,"");return n.length==10?"91"+n:n}
+function link(s){return location.origin+"/?s="+s.slug}
+async function start(){
+  var s=await sb.auth.getSession();if(!s.data.session)return;
+  var a=await sb.from("admins").select("user_id").eq("user_id",s.data.session.user.id).maybeSingle();
+  if(!a.data){toast("This login is not an admin");return}
+  $("login").classList.add("hide");$("app").classList.remove("hide");load();
+}
+async function load(){var r=await sb.from("shops").select("*").order("name");shops=r.data||[];
+  $("list").innerHTML=shops.map(function(s){return '<div class="cu"><div style="padding:10px 0"><b>'+esc(s.name)+'</b><div class="sub">'+esc(s.owner_email)+' · /?s='+esc(s.slug)+'</div><div class="sub">WhatsApp '+esc(s.wa_number)+' · UPI '+esc(s.upi_id||"-")+'</div>'+
+  '<div class="row" style="margin-top:8px"><button class="btn sm" data-po="'+s.id+'">QR / Poster</button><button class="btn sm alt" data-mn="'+s.id+'">Menu</button><button class="btn sm alt" data-ed="'+s.id+'">Edit</button><button class="btn sm alt" data-pw="'+s.id+'">Password</button></div></div></div>'}).join("")||'<div class="sub c" style="padding:20px">No shops yet.</div>'}
+$("go").onclick=async function(){var r=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});if(r.error)toast("Wrong email or password");else start()};
+$("out").onclick=async function(){await sb.auth.signOut();location.reload()};
+$("fN").oninput=function(){if(!$("fS").dataset.t)$("fS").value=$("fN").value.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")};
+$("fS").oninput=function(){$("fS").dataset.t=1};
+async function api(b){var s=await sb.auth.getSession(),r=await fetch("/api/shop",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.data.session.access_token},body:JSON.stringify(b)});var j={};try{j=await r.json()}catch(e){}return{ok:r.ok,j:j}}
+$("add").onclick=async function(){
+  $("add").disabled=true;
+  var r=await api({action:"create",name:$("fN").value,slug:$("fS").value,email:$("fE").value,password:$("fP").value,wa:$("fW").value,upi:$("fU").value});
+  $("add").disabled=false;
+  if(!r.ok){toast(r.j.error||"Could not create shop");return}
+  toast("Shop created. Now add the menu.");["fN","fS","fE","fP","fW","fU"].forEach(function(i){$(i).value=""});delete $("fS").dataset.t;await load();
+};
+function find(id){return shops.filter(function(s){return s.id==id})[0]}
+$("list").onclick=function(e){var d=e.target.dataset,s;
+  if(d.po){s=find(d.po);open_('<h2>'+esc(s.name)+'</h2><div class="sub">Customer link</div><div class="msg">'+esc(link(s))+'</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="poster.html?s='+esc(s.slug)+'">Open poster (print)</a><button class="btn alt" data-cpy="'+esc(link(s))+'">Copy link</button></div><div class="row" style="margin-top:8px"><button class="btn alt" data-x="1">Close</button></div>')}
+  if(d.ed){s=find(d.ed);open_('<h2>Edit shop</h2><input id="xN" value="'+esc(s.name)+'" placeholder="Shop name"><input id="xW" value="'+esc(s.wa_number)+'" placeholder="WhatsApp"><input id="xU" value="'+esc(s.upi_id||"")+'" placeholder="UPI ID"><div class="row" style="margin-top:10px"><button class="btn" data-sv="'+s.id+'">Save</button><button class="btn alt" data-x="1">Cancel</button></div>')}
+  if(d.pw){open_('<h2>New password</h2><div class="sub">Set a new password for this shopkeeper.</div><input id="xP" placeholder="New password (8+ characters)"><div class="row" style="margin-top:10px"><button class="btn" data-sp="'+d.pw+'">Save</button><button class="btn alt" data-x="1">Cancel</button></div>')}
+  if(d.mn){cur=find(d.mn);menu()}
+};
+async function menu(){var r=await sb.from("menu_items").select("*").eq("shop_id",cur.id).order("sort");var m=r.data||[];
+  open_('<h2>Menu · '+esc(cur.name)+'</h2>'+m.map(function(x){return '<div class="ent" style="align-items:center" data-id="'+x.id+'"><input class="mE" value="'+esc(x.emoji)+'" style="width:52px;margin:0"><input class="mN" value="'+esc(x.name)+'" style="margin:0"><input class="mP" value="'+x.price+'" inputmode="decimal" style="width:70px;margin:0"><input class="mA" type="checkbox" '+(x.active?"checked":"")+' style="width:22px;margin:0"><button class="btn sm" data-ms="'+x.id+'">✓</button><button class="btn sm alt" data-md="'+x.id+'">✕</button></div>'}).join("")+
+  '<h2 style="font-size:17px">Add item</h2><div class="row"><input id="nE" value="☕" style="width:60px"><input id="nN" placeholder="Name" style="flex:1"><input id="nP" placeholder="₹" inputmode="decimal" style="width:80px"></div><div class="row" style="margin-top:10px"><button class="btn" data-ma="1">Add</button><button class="btn alt" data-x="1">Close</button></div><div class="sub">Tick = visible to customers. ✓ saves a row.</div>')}
+$("panel").onclick=async function(e){var d=e.target.dataset,r,row;
+  if(d.x)close_();
+  if(d.cpy){try{await navigator.clipboard.writeText(d.cpy);toast("Copied")}catch(x){toast("Long-press the link to copy")}}
+  if(d.sv){r=await sb.from("shops").update({name:$("xN").value.trim(),wa_number:wa($("xW").value),upi_id:$("xU").value.trim()||null}).eq("id",d.sv);toast(r.error?"Failed":"Saved");close_();load()}
+  if(d.sp){r=await api({action:"password",shop_id:d.sp,password:$("xP").value});toast(r.ok?"Password changed":(r.j.error||"Failed"));if(r.ok)close_()}
+  if(d.ms){row=e.target.closest(".ent");r=await sb.from("menu_items").update({emoji:row.querySelector(".mE").value,name:row.querySelector(".mN").value.trim(),price:parseFloat(row.querySelector(".mP").value),active:row.querySelector(".mA").checked}).eq("id",d.ms);toast(r.error?"Failed":"Saved")}
+  if(d.md){await sb.from("menu_items").delete().eq("id",d.md);menu()}
+  if(d.ma){var n=$("nN").value.trim(),p=parseFloat($("nP").value);if(!n||!(p>=0)){toast("Enter name and price");return}r=await sb.from("menu_items").insert({shop_id:cur.id,emoji:$("nE").value||"☕",name:n,price:p,sort:Date.now()%100000000});toast(r.error?"Failed":"Added");menu()}
+};
+$("sheet").onclick=function(e){if(e.target.id=="sheet")close_()};
+start();
+</script></body></html>

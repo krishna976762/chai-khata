@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Shop Poster</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Poppins:wght@500;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="config.js"></script>
+<style>
+:root{--bg:#d9cdbb}@media (prefers-color-scheme:dark){:root{--bg:#140d07}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Poppins,system-ui,sans-serif}
+.tools{max-width:210mm;margin:12px auto;padding:0 12px;font-size:14px;color:#6b5a48}.tools input{width:100%;padding:9px;border-radius:8px;border:1px solid #b9a78f;margin:4px 0;font:inherit}
+.p{position:relative;width:210mm;max-width:100%;aspect-ratio:210/297;margin:0 auto 20px;overflow:hidden;color:#fff6e8;text-align:center;display:flex;flex-direction:column;align-items:center;container-type:inline-size;background:radial-gradient(circle at 50% 28%,#6b2f10 0,#3a1a0a 45%,#1e0d05 100%)}
+.p:before{content:"";position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 30%,rgba(245,158,59,.07) 0 6deg,transparent 6deg 12deg)}
+.flags{position:relative;width:100%;height:9cqw;display:flex}.flags i{flex:1;clip-path:polygon(0 0,100% 0,50% 100%)}
+.flags i:nth-child(3n+1){background:#e2661c}.flags i:nth-child(3n+2){background:#f5b04a}.flags i:nth-child(3n){background:#fff1d6}
+.in{position:relative;display:flex;flex-direction:column;align-items:center;width:100%;padding:0 7cqw;flex:1}
+.cup{font-size:20cqw;line-height:1;margin-top:3cqw;filter:drop-shadow(0 2cqw 3cqw rgba(0,0,0,.5))}
+.hi{font:600 4.2cqw Poppins;letter-spacing:.5cqw;color:#f5b04a;text-transform:uppercase;margin-top:1cqw}
+h1{font:800 15cqw/1 "Baloo 2",sans-serif;margin:0;text-transform:uppercase;background:linear-gradient(180deg,#ffe3a8,#f59e3b 60%,#e2661c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{font:500 4.4cqw Poppins;opacity:.9;margin:1.5cqw 0 4cqw}
+.card{background:#fff6e8;padding:3.2cqw;border-radius:5cqw;width:50cqw;box-shadow:0 0 0 1.2cqw #f59e3b,0 4cqw 8cqw rgba(0,0,0,.55)}.card svg{width:100%;height:auto;display:block}
+.scan{font:800 8.4cqw/1 "Baloo 2";margin-top:5cqw}.scan small{display:block;font:500 3.8cqw Poppins;color:#f5b04a;margin-top:1.5cqw;letter-spacing:.3cqw}
+.feat{display:flex;gap:2.4cqw;margin-top:4cqw}.feat div{background:rgba(255,246,232,.1);border:.4cqw solid rgba(245,176,59,.5);border-radius:4cqw;padding:2.2cqw 3cqw;font:600 3.2cqw/1.25 Poppins;width:27cqw}.feat b{display:block;font-size:7cqw;line-height:1.2}
+.foot{margin-top:auto;width:100%;background:linear-gradient(90deg,#e2661c,#f59e3b);color:#2e1a0c;font:600 3.6cqw Poppins;padding:3cqw 0}
+@media print{body{background:#fff}.tools{display:none}.p{margin:0;width:100%}@page{size:A4;margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head>
+<body>
+<div class="tools">QR link (auto-filled for this shop, change only if you use your own domain):<input id="u">To print: browser Print, or Save as PDF.</div>
+<div class="p"><div class="flags"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+ <div class="in"><div class="cup">☕</div><div class="hi">Garam garam</div><h1 id="nm">Loading</h1><div class="tag">Menu · Khata · UPI — sab ek scan mein</div>
+  <div class="card" id="qr"></div><div class="scan">Scan karo, order karo!<small>OPEN CAMERA OR ANY UPI APP</small></div>
+  <div class="feat"><div><b>📒</b>Add to Khata</div><div><b>💳</b>PhonePe · GPay · Paytm</div><div><b>🏢</b>Office Delivery</div></div></div>
+ <div class="foot" id="ft">&nbsp;</div></div>
+<script>
+var $=function(i){return document.getElementById(i)},sb=supabase.createClient(CFG.url,CFG.key);
+function draw(){try{var q=qrcode(0,"M");q.addData($("u").value.trim());q.make();$("qr").innerHTML=q.createSvgTag({scalable:true,margin:0})}catch(e){$("qr").textContent="QR error"}}
+(async function(){
+  var s=new URLSearchParams(location.search).get("s");if(!s){$("nm").textContent="Open from Admin";return}
+  var r=await sb.from("shops").select("*").eq("slug",s).single();if(r.error){$("nm").textContent="Shop not found";return}
+  var n=r.data.name;$("nm").textContent=n;$("nm").style.fontSize=(n.length>14?8:n.length>9?11:15)+"cqw";document.title=n+" poster";
+  var w=r.data.wa_number.replace(/^91/,"");$("ft").textContent="Khata ke liye WhatsApp: "+w.slice(0,5)+" "+w.slice(5);
+  $("u").value=location.origin+"/?s="+r.data.slug;draw();
+})();
+$("u").addEventListener("input",draw);
+</script></body></html>

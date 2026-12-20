@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Chai Khata</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Poppins:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="config.js"></script></head>
+<body>
+<div class="hero"><h1>☕ <span id="sn">Chai Khata</span></h1><p>Garam chai · Fresh snacks · Khata & UPI</p></div>
+<div class="wrap">
+ <div class="box"><div class="seg"><button class="on" id="cShop">🏪 At shop</button><button id="cOff">🏢 Office delivery</button></div>
+  <input id="nameIn" placeholder="Your name" autocomplete="name">
+  <select id="offSel" class="hide"></select><input id="offIn" class="hide" placeholder="Office name, floor / cabin"></div>
+ <h2>Menu</h2><div class="sub" style="margin-left:4px" id="msg">Loading menu…</div><div class="grid" id="menu"></div>
+</div>
+<div class="bar"><div class="in"><div class="tot"><span class="sub" id="cnt">0 items</span><b id="tot">₹0</b></div>
+ <div class="row"><button class="btn" id="bK" disabled>📒 Add to Khata</button><button class="btn alt" id="bP" disabled>💳 Pay Now</button></div></div></div>
+<div class="sheet hide" id="sheet"><div class="panel" id="panel"></div></div>
+<script>
+var $=function(i){return document.getElementById(i)},sb=supabase.createClient(CFG.url,CFG.key),shop,menu=[],offs=[],qty={},place="shop";
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function toast(t){var d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},2800)}
+function rs(n){return "₹"+(Math.round(n*100)/100)}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function open_(h){$("panel").innerHTML=h;$("sheet").classList.remove("hide")}
+function copy(t){try{navigator.clipboard.writeText(t).then(function(){toast("Copied")},function(){toast("Long-press to copy")})}catch(e){toast("Long-press to copy")}}
+$("sheet").onclick=function(e){if(e.target.id=="sheet"||e.target.dataset.x)$("sheet").classList.add("hide");if(e.target.dataset.cp)copy(window._cp)};
+async function init(){
+  try{
+    var slug=new URLSearchParams(location.search).get("s")||CFG.defaultSlug;if(!slug){$("msg").textContent="Please scan your tea stall's QR code.";return}
+    var r=await sb.from("shops").select("*").eq("slug",slug).single();if(r.error)throw r.error;shop=r.data;$("sn").textContent=shop.name;document.title=shop.name;
+    var m=await sb.from("menu_items").select("*").eq("shop_id",shop.id).eq("active",true).order("sort");menu=m.data||[];
+    var o=await sb.from("offices").select("*").eq("shop_id",shop.id).order("name");offs=o.data||[];
+    $("msg").textContent="Tap + to add to your order";
+    $("menu").innerHTML=menu.map(function(x,i){return '<div class="it" id="it'+i+'"><div class="e">'+esc(x.emoji||"☕")+'</div><div class="n">'+esc(x.name)+'</div><div class="p">'+rs(x.price)+'</div><div class="q"><button data-m="'+i+'">−</button><b id="q'+i+'">0</b><button class="p2" data-p="'+i+'">+</button></div></div>'}).join("");
+    $("offSel").innerHTML='<option value="">Select your office</option>'+offs.map(function(x){return "<option>"+esc(x.name)+"</option>"}).join("");
+  }catch(e){$("msg").textContent="Could not load the shop. Please try again.";console.error(e)}
+}
+$("menu").onclick=function(e){var a=e.target.dataset,i=a.p!==undefined?+a.p:a.m!==undefined?+a.m:-1;if(i<0)return;qty[i]=Math.max(0,(qty[i]||0)+(a.p!==undefined?1:-1));$("q"+i).textContent=qty[i];$("it"+i).classList.toggle("sel",qty[i]>0);sum()};
+function sum(){var c=0,t=0;menu.forEach(function(m,i){var q=qty[i]||0;c+=q;t+=q*m.price});$("cnt").textContent=c+(c==1?" item":" items");$("tot").textContent=rs(t);$("bK").disabled=$("bP").disabled=c==0;return t}
+function lines(){return menu.map(function(m,i){return qty[i]?qty[i]+" x "+m.name+" = "+rs(qty[i]*m.price):""}).filter(Boolean)}
+function office(){return place=="shop"?"":(offs.length?$("offSel").value:$("offIn").value.trim())}
+function setPlace(p){place=p;$("cShop").classList.toggle("on",p=="shop");$("cOff").classList.toggle("on",p!="shop");$("offSel").classList.toggle("hide",p=="shop"||!offs.length);$("offIn").classList.toggle("hide",p=="shop"||!!offs.length)}
+$("cShop").onclick=function(){setPlace("shop")};$("cOff").onclick=function(){setPlace("office")};$("nameIn").value=ls("ck_name")||"";
+function need(){var n=$("nameIn").value.trim();if(!n){toast("Please enter your name");$("nameIn").focus();return null}if(place!="shop"&&!office()){toast("Please choose your office");return null}ls("ck_name",n);return n}
+$("bK").onclick=async function(){
+  var n=need();if(!n)return;var t=sum(),off=office(),note=lines().join(", ");
+  $("bK").disabled=true;
+  var r=await sb.from("entries").insert({shop_id:shop.id,customer:n,office:off||null,amount:t,note:note,source:"customer",status:"pending"});
+  $("bK").disabled=false;
+  if(r.error){toast("Could not send. Please try again.");console.error(r.error);return}
+  var msg="*Khata order*\nName: "+n+"\nPlace: "+(off?"Office - "+off:"At shop")+"\n"+lines().join("\n")+"\n*Total: "+rs(t)+"*";window._cp=msg;
+  open_('<h2>✅ Order sent!</h2><p>The shopkeeper has received your order for <b>'+rs(t)+'</b> and will add it to your khata.</p><div class="row"><a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/'+shop.wa_number+'?text='+encodeURIComponent(msg)+'">Also tell on WhatsApp</a><button class="btn" data-x="1">Done</button></div>');
+  qty={};menu.forEach(function(m,i){$("q"+i).textContent=0;$("it"+i).classList.remove("sel")});sum();
+};
+$("bP").onclick=function(){
+  var n=need();if(!n)return;var t=sum();
+  if(!shop.upi_id){open_('<h2>💳 Pay Now</h2><p class="sub">Online payment is not set up. Please pay at the counter.</p><div class="row"><button class="btn" data-x="1">OK</button></div>');return}
+  var q="pa="+encodeURIComponent(shop.upi_id)+"&pn="+encodeURIComponent(shop.name)+"&am="+t+"&cu=INR&tn="+encodeURIComponent("Order "+n),svg="";
+  try{var o=qrcode(0,"M");o.addData("upi://pay?"+q);o.make();svg=o.createSvgTag({scalable:true,margin:0})}catch(e){}
+  window._cp=shop.upi_id;var A=function(c,h,l){return '<a class="app" style="background:'+c+'" href="'+h+'">'+l+'</a>'};
+  open_('<h2>💳 Pay '+rs(t)+'</h2><div class="sub">Choose your app. The amount is filled in.</div><div class="apps">'+A("#5f259f","phonepe://pay?"+q,"PhonePe")+A("#1a73e8","tez://upi/pay?"+q,"Google Pay")+A("#00baf2","paytmmp://pay?"+q,"Paytm")+A("#2e7d32","upi://pay?"+q,"Any UPI app")+'</div><div class="c sub">Or scan from another phone</div><div class="qrb">'+svg+'</div><div class="c sub">UPI ID: <b>'+esc(shop.upi_id)+'</b></div><div class="row" style="margin-top:10px"><button class="btn alt" data-cp="1">Copy UPI ID</button><button class="btn alt" data-x="1">Close</button></div>');
+};
+init();
+</script></body></html>
